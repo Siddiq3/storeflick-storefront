@@ -74,7 +74,7 @@ describe('the store shell', () => {
   it('an inactive store shows the closed page and no shop chrome', async () => {
     loaded = { ok: false, state: 'inactive' };
     const out = await html(StoreLayout({ children: <p>PAGE</p> }));
-    expect(out).toContain('This store is not open right now');
+    expect(out).toContain('This store is closed for now');
     expect(out).not.toContain('PAGE');
     expect(out).not.toContain('name="q"');
   });
@@ -273,6 +273,13 @@ describe('error and empty states', () => {
     expect(out).toContain('<h1>');
     expect(out).toContain('role="alert"');
     expect(out).not.toMatch(/stack|Error:|undefined|at \S+\.js/i);
+  });
+
+  it('a closed store tells shoppers to come back and the owner how to reopen, with no billing detail', () => {
+    const out = renderToStaticMarkup(<StateScreen kind="inactive" />);
+    expect(out).toContain('closed for now');
+    expect(out).toContain('Sign in at storeflick.in to renew your plan');
+    expect(out).not.toMatch(/trial|expired|unpaid|payment/i);
   });
 
   it('the message can be replaced, and can offer a way home', () => {

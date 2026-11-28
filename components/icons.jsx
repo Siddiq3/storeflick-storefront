@@ -17,4 +17,5 @@ export const ChevronLeftIcon = () => <svg {...base} width="18" height="18"><path
 export const ChevronRightIcon = () => <svg {...base} width="18" height="18"><path d="m9 6 6 6-6 6" /></svg>;
 export const TagIcon = () => <svg {...base} width="18" height="18"><path d="M3 12V4h8l10 10-8 8L3 12Z" /><circle cx="7.5" cy="8.5" r="1.4" /></svg>;
 export const ReturnIcon = () => <svg {...base} width="26" height="26"><path d="M4 9h11a5 5 0 0 1 0 10H9" /><path d="m8 5-4 4 4 4" /></svg>;
+export const ClosedIcon = () => <svg {...base} width="32" height="32"><path d="M4 10h16v10H4zM3 10l2-6h14l2 6" /><path d="M9 15h6" /></svg>;
 export const CopyIcon = () => <svg {...base} width="16" height="16"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a1 1 0 0 1 1-1h9" /></svg>;
