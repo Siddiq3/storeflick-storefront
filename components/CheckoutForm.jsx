@@ -7,7 +7,7 @@ import { useCart } from './CartProvider.jsx';
 import { readInstagramRef } from '@/lib/instagram-attribution.js';
 import { readCoupon, useQuote } from './useQuote.js';
 import {
-  emptyAddress, validateAddress, orderBody, idempotencyKeyFor, clearIdempotencyKey, saveUpi, saveAddress, loadAddress, clearAddress, PAYMENT_LABELS,
+  emptyAddress, validateAddress, validatePickupContact, orderBody, idempotencyKeyFor, clearIdempotencyKey, saveUpi, saveAddress, loadAddress, clearAddress, PAYMENT_LABELS,
   deliveryAfterQuote, deliveryAfterOrderError, pricedDeliveryOption,
 } from '@/lib/checkout.js';
 import { postJson } from '@/lib/client-api.js';
@@ -19,6 +19,10 @@ import { changeAddressField, restoreLocation } from '@/lib/address-locations.js'
 import { DeliveryOptions, FreeDeliveryProgress } from './DeliveryOptions.jsx';
 import { PriceDetails } from './PriceDetails.jsx';
 import { CashIcon, ShieldIcon } from './icons.jsx';
+import { loadOrderType, restaurantStatus, saveOrderType } from '@/lib/restaurant.js';
+
+/** Cash on delivery, for an order the customer collects. */
+const PICKUP_PAYMENT_LABELS = { COD: { title: 'Pay at pickup', hint: 'Pay in cash when you collect your order.' } };
 
 const FIELD_LABELS = {
   fullName: ['Full name', 'name'], mobile: ['Mobile number', 'tel'], houseNo: ['House / flat number', 'address-line1'],
@@ -39,7 +43,7 @@ function Field({ name, values, errors, onChange, inputMode, maxLength }) {
   );
 }
 
-export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPaused, pausedMessage }) {
+export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPaused, pausedMessage, restaurant = null }) {
   const paymentMethods = useAvailablePaymentMethods(initialPaymentMethods);
   const router = useRouter();
   const cart = useCart();
@@ -79,6 +83,31 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote?.deliveryMethodUnavailable, quote?.deliveryMethodId]);
   const selectedDelivery = pricedDeliveryOption(quote);
+  const pickup = selectedDelivery?.kind === 'pickup';
+
+  // A restaurant: start with what the shopper chose on the menu, delivery or takeaway.
+  const [typeApplied, setTypeApplied] = useState(false);
+  useEffect(() => {
+    if (!restaurant || typeApplied || !quote?.deliveryOptions?.length) return;
+    setTypeApplied(true);
+    const wanted = loadOrderType();
+    const match = quote.deliveryOptions.find((o) => (o.kind === 'pickup') === (wanted === 'pickup') && o.deliverable);
+    if (match && match.id !== quote.deliveryMethodId) setDeliveryMethodId(match.id);
+  }, [restaurant, typeApplied, quote]);
+  const chooseDelivery = (id) => {
+    setDeliveryMethodId(id);
+    const option = quote?.deliveryOptions?.find((o) => o.id === id);
+    if (restaurant && option) saveOrderType(option.kind === 'pickup' ? 'pickup' : 'delivery');
+  };
+
+  // Whether the restaurant can take this order now; worked out on the phone, checked again by the server.
+  const [kitchen, setKitchen] = useState(() => restaurantStatus(restaurant));
+  useEffect(() => {
+    if (!restaurant) return undefined;
+    const tick = () => setKitchen(restaurantStatus(restaurant));
+    const timer = setInterval(tick, 60_000);
+    return () => clearInterval(timer);
+  }, [restaurant]);
 
   useEffect(() => { if (failure) alertRef.current?.focus(); }, [failure]);
 
@@ -102,7 +131,15 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
     setFailure(null);
     setNotice(null);
 
-    const checked = validateAddress(values);
+    if (!kitchen.canOrder) {
+      setFailure({ message: `${kitchen.text}. ${kitchen.detail}` });
+      return;
+    }
+    if (quote?.minimumShortfall > 0) {
+      setFailure({ message: `The minimum order for delivery is ${money(quote.minOrderValue)}. Add ${money(quote.minimumShortfall)} more, or choose takeaway.` });
+      return;
+    }
+    const checked = pickup ? validatePickupContact(values) : validateAddress(values);
     if (!checked.ok) {
       setErrors(checked.errors);
       setFailure({ message: 'Some details need attention. They are marked below.' });
@@ -161,11 +198,13 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
         {notice ? <p className="sk-notice" role="status">{notice}</p> : null}
 
         <section className="sk-panel" aria-labelledby="sk-h-delivery" style={{ marginBottom: 16 }}>
-          <h2 id="sk-h-delivery">Delivery details</h2>
+          <h2 id="sk-h-delivery">{pickup ? 'Your details' : 'Delivery details'}</h2>
+          {pickup ? <p className="sk-hint" style={{ marginTop: 0 }}>You collect this order from {restaurant ? 'the restaurant' : 'the shop'}, so no address is needed.</p> : null}
           <div className="sk-form-row">
             <Field name="fullName" values={values} errors={errors} onChange={change} maxLength={80} />
             <Field name="mobile" values={values} errors={errors} onChange={change} inputMode="tel" maxLength={17} />
           </div>
+          {pickup ? null : (<>
           <div className="sk-form-row">
             <Field name="houseNo" values={values} errors={errors} onChange={change} maxLength={60} />
             <Field name="street" values={values} errors={errors} onChange={change} />
@@ -179,8 +218,9 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
             <Field name="pincode" values={values} errors={errors} onChange={change} inputMode="numeric" maxLength={6} />
           </div>
           <AddressLocationFields values={values} errors={errors} onChange={change} />
+          </>)}
           <div className="sk-field">
-            <label htmlFor="sk-instructions">Delivery instructions (optional)</label>
+            <label htmlFor="sk-instructions">{pickup ? 'Note for the kitchen (optional)' : 'Delivery instructions (optional)'}</label>
             <textarea id="sk-instructions" rows={2} maxLength={300} value={values.instructions} onChange={(e) => change('instructions', e.target.value)} />
             {errors.instructions ? <span className="sk-error">{errors.instructions}</span> : null}
           </div>
@@ -198,7 +238,7 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
         ) : null}
 
         {quote?.deliveryOptions?.length > 1 ? (
-          <DeliveryOptions options={quote.deliveryOptions} selectedId={quote.deliveryMethodId} onSelect={setDeliveryMethodId} />
+          <DeliveryOptions options={quote.deliveryOptions} selectedId={quote.deliveryMethodId} onSelect={chooseDelivery} />
         ) : null}
 
         <fieldset className="sk-panel" style={{ margin: 0 }}>
@@ -208,7 +248,7 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
             <label className="sk-radio" key={m}>
               <input type="radio" name="paymentMethod" value={m} checked={method === m} onChange={() => setMethod(m)} />
               <span className="sk-pay-icon" aria-hidden="true">{m === 'COD' ? <CashIcon /> : <ShieldIcon />}</span>
-              <span><strong>{PAYMENT_LABELS[m]?.title ?? m}</strong><br /><span className="sk-hint">{PAYMENT_LABELS[m]?.hint}</span></span>
+              <span><strong>{(pickup && PICKUP_PAYMENT_LABELS[m]?.title) || PAYMENT_LABELS[m]?.title || m}</strong><br /><span className="sk-hint">{(pickup && PICKUP_PAYMENT_LABELS[m]?.hint) || PAYMENT_LABELS[m]?.hint}</span></span>
             </label>
           ))}
         </fieldset>
@@ -229,12 +269,14 @@ export function CheckoutForm({ paymentMethods: initialPaymentMethods, orderingPa
             <PriceDetails quote={quote} count={quote.lines.reduce((n, l) => n + (l.accepted ?? l.requested ?? 0), 0)} delivery={selectedDelivery} />
             {quote.deliveryEstimate ? <p className="sk-hint">{quote.deliveryEstimate.label}</p> : null}
             {quote.deliverable === false ? <p className="sk-error">{quote.deliveryMessage}</p> : null}
+            {quote.minimumShortfall > 0 ? <p className="sk-error">Add {money(quote.minimumShortfall)} more to reach the {money(quote.minOrderValue)} minimum for delivery{quote.deliveryOptions?.some((o) => o.kind === 'pickup') ? ', or choose takeaway' : ''}.</p> : null}
+            {restaurant && !kitchen.canOrder ? <p className="sk-error">{kitchen.text}. {kitchen.detail}</p> : null}
             <FreeDeliveryProgress quote={quote} />
           </>
         ) : <div className="sk-skeleton" style={{ height: 160 }} aria-busy="true" />}
         <div className="sk-paybar">
-          {quote ? <span className="sk-paybar-total"><strong>{money(quote.total)}</strong><span>{method === 'COD' ? 'Pay on delivery' : 'Total'}</span></span> : null}
-          <button type="submit" className="sk-button sk-button-block" disabled={submitting || status !== 'ready'}>
+          {quote ? <span className="sk-paybar-total"><strong>{money(quote.total)}</strong><span>{method === 'COD' ? (pickup ? 'Pay when you collect' : 'Pay on delivery') : 'Total'}</span></span> : null}
+          <button type="submit" className="sk-button sk-button-block" disabled={submitting || status !== 'ready' || !kitchen.canOrder}>
             {submitting ? 'Placing your order…' : 'Place order'}
           </button>
         </div>

@@ -34,6 +34,10 @@ export const ERROR_CODES = Object.freeze({
   ORDER_TRANSITION_INVALID: 'ORDER_TRANSITION_INVALID',
   ORDER_CANCELLATION_NOT_ALLOWED: 'ORDER_CANCELLATION_NOT_ALLOWED',
   ORDERING_PAUSED: 'ORDERING_PAUSED',
+  RESTAURANT_CLOSED: 'RESTAURANT_CLOSED',
+  RESTAURANT_NOT_READY: 'RESTAURANT_NOT_READY',
+  MIN_ORDER_NOT_MET: 'MIN_ORDER_NOT_MET',
+  PRODUCT_SOLD_OUT: 'PRODUCT_SOLD_OUT',
 
   STORE_NOT_FOUND: 'STORE_NOT_FOUND',
   STORE_INACTIVE: 'STORE_INACTIVE',
@@ -78,6 +82,10 @@ export const ERROR_MESSAGES = Object.freeze({
   DELIVERY_UNAVAILABLE: 'We do not deliver to this pincode yet.',
   DELIVERY_METHOD_UNAVAILABLE: 'That delivery option is no longer available. Please choose another.',
   ORDERING_PAUSED: 'This store is not taking orders right now.',
+  RESTAURANT_CLOSED: 'The restaurant is closed right now.',
+  RESTAURANT_NOT_READY: 'This restaurant is not taking online orders yet.',
+  MIN_ORDER_NOT_MET: 'Add a little more to reach the minimum order for delivery.',
+  PRODUCT_SOLD_OUT: 'This dish is sold out for today.',
   DUPLICATE_UTR: 'This payment reference was already submitted.',
   INTERNAL_ERROR: 'Something went wrong. Please try again.',
 });

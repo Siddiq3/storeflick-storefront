@@ -37,6 +37,10 @@ const dateTime = (iso) => {
  */
 export function OrderView({ order, token, placed }) {
   const a = order.address ?? {};
+  // Collected, not delivered: cash is paid at the counter.
+  const pickup = order.delivery?.kind === 'pickup';
+  const payTitle = pickup && order.paymentMethod === 'COD' ? 'Pay at pickup' : (PAYMENT_LABELS[order.paymentMethod]?.title ?? order.paymentMethod);
+  const payStatus = pickup && order.paymentStatus === 'NOT_REQUIRED' ? 'Pay when you collect' : (PAYMENT_STATUS[order.paymentStatus] ?? '');
   const addressLines = [
     [a.houseNo, a.street].filter(Boolean).join(', '),
     [a.area, a.landmark].filter(Boolean).join(', '),
@@ -51,7 +55,7 @@ export function OrderView({ order, token, placed }) {
           <span className="sk-success-mark">{TONE_MARK[toneOf(order)]}</span>
           <h1>{order.cancelled ? 'This order was cancelled' : placed ? 'Thank you. Your order is placed.' : 'Your order'}</h1>
           <p>Order <strong className="sk-mono">{order.orderNumber}</strong> · <span className="sk-status" data-tone={toneOf(order)}>{order.statusLabel}</span></p>
-          <p className="sk-success-total">{money(order.totals.total)} · {PAYMENT_LABELS[order.paymentMethod]?.title ?? order.paymentMethod}</p>
+          <p className="sk-success-total">{money(order.totals.total)} · {payTitle}</p>
           <p className="sk-hint">Placed {dateTime(order.placedAt)}. Keep this page's link to check on your order later.</p>
         </div>
 
@@ -93,16 +97,18 @@ export function OrderView({ order, token, placed }) {
             <div><dt>Subtotal</dt><dd>{money(order.totals.subtotal)}</dd></div>
             {order.totals.couponDiscount > 0 ? <div><dt>Coupon</dt><dd>−{money(order.totals.couponDiscount)}</dd></div> : null}
             <div><dt>{order.delivery?.name ?? 'Delivery'}</dt><dd>{order.totals.deliveryFee > 0 ? money(order.totals.deliveryFee) : 'Free'}</dd></div>
+            {order.totals.packagingFee > 0 ? <div><dt>Packaging</dt><dd>{money(order.totals.packagingFee)}</dd></div> : null}
             {order.delivery?.estimate ? <p className="sk-hint" style={{ margin: 0 }}>{order.delivery.estimate.label} (estimated when you ordered)</p> : null}
             <div className="sk-total"><dt>Total</dt><dd>{money(order.totals.total)}</dd></div>
           </dl>
           <p className="sk-hint" style={{ marginBottom: 0 }}>
-            {PAYMENT_LABELS[order.paymentMethod]?.title ?? order.paymentMethod} · {PAYMENT_STATUS[order.paymentStatus] ?? ''}
+            {payTitle} · {payStatus}
           </p>
         </section>
 
         <section className="sk-panel" aria-labelledby="sk-ship-h" style={{ marginTop: 16 }}>
-          <h2 id="sk-ship-h">Delivering to</h2>
+          {/* A takeaway order carries only who collects it. */}
+          <h2 id="sk-ship-h">{order.delivery?.kind === 'pickup' ? 'Collected by' : 'Delivering to'}</h2>
           <p style={{ margin: 0 }}><strong>{a.fullName}</strong><br />{addressLines.map((l) => <span key={l}>{l}<br /></span>)}{a.mobile}</p>
           {a.instructions ? <p className="sk-hint">Note: {a.instructions}</p> : null}
         </section>

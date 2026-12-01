@@ -35,6 +35,8 @@ export function Footer({ store, categories = [] }) {
               {store.logoUrl ? <img src={store.logoUrl} alt={store.name} height="40" /> : <span>{store.name}</span>}
             </Link>
             {about ? <p>{about}</p> : null}
+            {/* Every food business in India must show its FSSAI licence number to customers. */}
+            {store.restaurant?.fssai ? <p className="sk-footer-fssai">FSSAI Lic. No. {store.restaurant.fssai}</p> : null}
             {socials.length ? (
               <ul className="sk-footer-social">
                 {socials.map(([key, url]) => <li key={key}><a href={url} rel="noopener noreferrer nofollow" target="_blank">{SOCIAL_LABELS[key] ?? key}</a></li>)}

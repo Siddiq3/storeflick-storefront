@@ -17,6 +17,7 @@ export function PriceDetails({ quote, count, delivery }) {
         <dt>{delivery?.name ?? 'Delivery'}</dt>
         <dd className={(delivery ? delivery.fee : quote.deliveryFee) > 0 ? undefined : 'sk-minus'}>{(delivery ? delivery.fee : quote.deliveryFee) > 0 ? money(delivery ? delivery.fee : quote.deliveryFee) : 'Free'}</dd>
       </div>
+      {quote.packagingFee > 0 ? <div><dt>Packaging</dt><dd>{money(quote.packagingFee)}</dd></div> : null}
       <div className="sk-total"><dt>Total amount</dt><dd>{money(quote.total)}</dd></div>
       {saved > 0 ? <p className="sk-saved">You save {money(saved)} on this order</p> : null}
     </dl>

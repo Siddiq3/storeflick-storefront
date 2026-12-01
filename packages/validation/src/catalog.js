@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { DIETS } from '@storeflick/shared';
 import {
-  businessName, categoryName, cursor, money, objectId, objectKey, optionLabel, optionalProse,
+  businessName, dateOnly, categoryName, cursor, money, objectId, objectKey, optionLabel, optionalProse,
   pageLimit, productName, queryInt, searchQuery, shortText, sku, tag,
 } from './primitives.js';
 
@@ -65,6 +66,10 @@ const productFields = {
   featured: z.boolean().default(false),
   isNew: z.boolean().default(false),
   onSale: z.boolean().default(false),
+  /** Restaurants: the dish's food mark on the menu. */
+  diet: z.enum(DIETS).optional(),
+  /** Restaurants: sold out for this date (India time) only, back on the menu the next day. null clears it. */
+  soldOutOn: dateOnly.nullable().optional(),
 };
 
 /** MRP below selling price would render a negative discount on the storefront. */

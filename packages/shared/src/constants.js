@@ -70,5 +70,5 @@ export const REDACTED_FIELDS = Object.freeze([
 
 export const BUSINESS_CATEGORIES = Object.freeze([
   'fashion', 'grocery', 'electronics', 'beauty', 'home', 'food',
-  'jewellery', 'sports', 'books', 'handmade', 'other',
+  'jewellery', 'sports', 'books', 'handmade', 'restaurant', 'other',
 ]);

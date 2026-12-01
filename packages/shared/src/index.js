@@ -8,3 +8,4 @@ export * from './format.js';
 export * from './urls.js';
 export * from './hosts.js';
 export * from './itemCodes.js';
+export * from './restaurant.js';

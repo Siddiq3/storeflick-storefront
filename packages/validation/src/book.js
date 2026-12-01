@@ -2,6 +2,21 @@ import { z } from 'zod';
 import { dateOnly, isoDateTime, mobile, money, objectId, optionalProse, pageLimit, shortText } from './primitives.js';
 
 /**
+ * The phone's clock orders copies of a record (the later one is kept), so it is stored in one canonical
+ * form and never later than a day ahead of the server: otherwise "9999-…" would lock a record against
+ * every later edit, and "…:00Z" would sort above "…:00.001Z".
+ */
+const MAX_CLOCK_AHEAD_MS = 86_400_000;
+const syncStamp = isoDateTime.transform((v, ctx) => {
+  const at = Date.parse(v);
+  if (Number.isNaN(at)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Use an ISO date and time' });
+    return z.NEVER;
+  }
+  return new Date(Math.min(at, Date.now() + MAX_CLOCK_AHEAD_MS)).toISOString();
+});
+
+/**
  * Bill book and khata: the shop's own daily register, kept on the phone and synced.
  *
  * Records are created offline, so the phone mints the ids (ULIDs) and stamps `updatedAt`;
@@ -104,7 +119,7 @@ export const bookEntrySchema = z
     // Expenses only: the owner's own name for an "other" expense (Tea, Petrol).
     label: shortText(1, 30, 'Expense name').optional(),
     note,
-    updatedAt: isoDateTime,
+    updatedAt: syncStamp,
     deleted: z.boolean().default(false),
   })
   .strict()
@@ -147,7 +162,7 @@ export const bookPartySchema = z
     // Present while the customer's ledger link is on; removing it turns the link off.
     shareToken: bookShareToken.optional(),
     note,
-    updatedAt: isoDateTime,
+    updatedAt: syncStamp,
     deleted: z.boolean().default(false),
   })
   .strict();
@@ -171,7 +186,7 @@ export const bookStaffSchema = z
     wageType: z.enum(STAFF_WAGE_TYPES),
     wage: money,
     note,
-    updatedAt: isoDateTime,
+    updatedAt: syncStamp,
     deleted: z.boolean().default(false),
   })
   .strict();
@@ -186,7 +201,7 @@ export const bookAttendanceSchema = z
     staffId: objectId,
     date: dateOnly,
     status: z.enum(ATTENDANCE_STATUSES),
-    updatedAt: isoDateTime,
+    updatedAt: syncStamp,
     deleted: z.boolean().default(false),
   })
   .strict()

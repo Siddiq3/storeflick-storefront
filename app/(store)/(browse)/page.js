@@ -6,7 +6,8 @@ import { ArrowIcon } from '@/components/icons.jsx';
 import { ValueStrip } from '@/components/ValueStrip.jsx';
 import { EmptyProducts, ProductGrid } from '@/components/ProductGrid.jsx';
 import { StateScreen } from '@/components/StateScreen.jsx';
-import { getHome, listProducts } from '@/lib/store-data.js';
+import { getHome, listMenu, listProducts } from '@/lib/store-data.js';
+import { RestaurantMenu } from '@/components/RestaurantMenu.jsx';
 import { loadStoreOrState } from '@/lib/load.js';
 import { storeMetadata } from '@/lib/seo.js';
 
@@ -32,6 +33,13 @@ export default async function Home() {
     home = await getHome(ctx.slug, ctx);
   } catch {
     return <StateScreen kind="unavailable" />;
+  }
+
+  // A restaurant's home page is its whole menu, section by section.
+  if (store.restaurant) {
+    let dishes;
+    try { dishes = await listMenu(ctx.slug, ctx); } catch { return <StateScreen kind="unavailable" />; }
+    return <RestaurantMenu store={store} categories={home.categories} dishes={dishes} />;
   }
 
   // Sections are the owner's choices (featured, new arrivals, sale, best sellers). A store that has none set up

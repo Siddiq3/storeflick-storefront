@@ -26,6 +26,8 @@ const csp = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // `next dev` only: stores are served on <slug>.lvh.me locally, and dev scripts are refused to any other origin.
+  allowedDevOrigins: ['*.lvh.me'],
   outputFileTracingRoot: dirname(fileURLToPath(import.meta.url)),
 
   async headers() {

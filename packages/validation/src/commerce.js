@@ -56,6 +56,23 @@ export const addressSchema = z
     message: 'Use a different number from the main one',
   });
 
+/**
+ * Takeaway: the customer collects the order, so only who they are is asked. The API accepts this shape only when
+ * the chosen delivery method is a pickup.
+ */
+export const pickupContactSchema = z
+  .object({
+    fullName: personName,
+    mobile,
+    email: emptyable(email),
+    instructions: optionalProse(300, { label: 'Instructions' }),
+  })
+  .strict();
+
+/** A full delivery address, or the pickup contact. */
+export const orderAddressSchema = z.union([addressSchema, pickupContactSchema]);
+export const isPickupContact = (address) => !address?.houseNo;
+
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
 /** Anonymous analytics session: a random id the storefront generates, nothing more. */
@@ -75,7 +92,7 @@ export const quoteSchema = z
 export const createOrderSchema = z
   .object({
     lines,
-    address: addressSchema,
+    address: orderAddressSchema,
     couponCode: emptyable(couponCode),
     paymentMethod: paymentMethodSchema,
     deliveryMethodId: deliveryMethodId.optional(),

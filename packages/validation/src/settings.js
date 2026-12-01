@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BUSINESS_CATEGORIES, MAX_SLOTS_PER_DAY, WEEK_DAYS } from '@storeflick/shared';
 import {
   ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES, addressLine, businessName, dateOnly, email, emptyable,
   hexColor, httpsUrl, imageFileName, mobile, money, objectId, objectKey, opaqueId, optionalProse,
@@ -25,6 +26,31 @@ export const themeSchema = z
     cornerRadius: z.enum(['none', 'small', 'medium', 'large']).default('medium'),
   })
   .strict();
+
+/* ───────────── Restaurant ───────────── */
+
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:30');
+const openingSlot = z
+  .object({ open: clockTime, close: clockTime })
+  .strict()
+  .refine((s) => s.open !== s.close, { path: ['close'], message: 'Closing time must differ from opening time' });
+
+/**
+ * A restaurant's week, India time: up to two slots a day (lunch and dinner). A slot whose close is at or before
+ * its open runs past midnight. An empty day is closed. `enabled: false` means hours are not enforced.
+ */
+export const openingHoursSchema = z
+  .object({
+    enabled: z.boolean(),
+    days: z.object(Object.fromEntries(WEEK_DAYS.map((d) => [d, z.array(openingSlot).max(MAX_SLOTS_PER_DAY, 'Up to two time slots a day')]))).strict(),
+  })
+  .strict()
+  .refine((h) => !h.enabled || WEEK_DAYS.some((d) => h.days[d].length > 0), {
+    path: ['days'], message: 'Add the hours for at least one day',
+  });
+
+/** FSSAI licence or registration: 14 digits, required before a restaurant takes orders. */
+export const fssaiNumber = z.string().trim().regex(/^\d{14}$/, 'FSSAI number is 14 digits');
 
 const pincodePrefix = z.string().regex(/^[1-9]\d{0,5}$/, 'Use the first 1–6 digits of a pincode');
 
@@ -247,6 +273,11 @@ export const updateStoreSettingsSchema = z
       .refine((pages) => new Set(pages.map((p) => p.slug)).size === pages.length, 'Two pages share the same link')
       .optional(),
     orderingPaused: z.boolean().optional(),
+    openingHours: openingHoursSchema.optional(),
+    /** Added once per order (restaurants: boxes and bags). 0 turns it off. */
+    packagingFee: money.optional(),
+    /** Delivery orders below this (after coupons) cannot be placed; takeaway is never held to it. 0 turns it off. */
+    minOrderValue: money.optional(),
     orderingPausedMessage: optionalProse(200, { multiline: false, label: 'Paused message' }),
   })
   .strict();
@@ -255,6 +286,9 @@ export const updateBusinessSchema = z
   .object({
     name: businessName.optional(),
     description: optionalProse(500, { label: 'Description' }),
+    /** What the business sells; 'restaurant' switches the storefront and app into restaurant mode. */
+    category: z.enum(BUSINESS_CATEGORIES).optional(),
+    fssai: fssaiNumber.optional().or(z.literal('')),
     /** null removes the logo; the storefront then shows the store's name instead. */
     logoKey: objectKey.nullable().optional(),
     faviconKey: objectKey.optional(),

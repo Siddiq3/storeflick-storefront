@@ -24,6 +24,7 @@ export default async function CheckoutPage() {
       paymentMethods={(settings.paymentMethods ?? []).filter((m) => m === 'COD' || m === 'UPI_MANUAL')}
       orderingPaused={Boolean(settings.orderingPaused ?? store.orderingPaused)}
       pausedMessage={settings.orderingPausedMessage ?? store.orderingPausedMessage}
+      restaurant={store.restaurant}
     />
   );
 }
