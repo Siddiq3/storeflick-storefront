@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { BUSINESS_CATEGORIES, MAX_SLOTS_PER_DAY, WEEK_DAYS } from '@storeflick/shared';
 import {
-  ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES, addressLine, businessName, dateOnly, email, emptyable,
+  ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES, addressLine, businessName, dateOnly, email, emptyable, gstinNumber,
   hexColor, httpsUrl, imageFileName, mobile, money, objectId, objectKey, opaqueId, optionalProse,
   pageSlug, personName, pincode, placeName, prose, relativePath, shortText, siteUrl, storeSlug, upiId,
 } from './primitives.js';
@@ -50,6 +50,9 @@ export const openingHoursSchema = z
   });
 
 /** FSSAI licence or registration: 14 digits, required before a restaurant takes orders. */
+/** A dealer licence number as the licence shows it: letters, digits, spaces and / . - ; '' when the shop has none. */
+export const licenceNumber = z.string().trim().max(40, 'Licence number is too long')
+  .regex(/^[A-Za-z0-9/. -]*$/, 'Use letters, digits, spaces or / . - in the licence number').optional();
 export const fssaiNumber = z.string().trim().regex(/^\d{14}$/, 'FSSAI number is 14 digits');
 
 const pincodePrefix = z.string().regex(/^[1-9]\d{0,5}$/, 'Use the first 1–6 digits of a pincode');
@@ -293,9 +296,12 @@ export const updateBusinessSchema = z
     logoKey: objectKey.nullable().optional(),
     faviconKey: objectKey.optional(),
     /** Printed on GST bills; blank when the store is not GST-registered. */
-    gstin: z.string().trim().toUpperCase()
-      .regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid 15-character GSTIN, e.g. 36ABCDE1234F1Z5')
-      .optional().or(z.literal('')),
+    gstin: gstinNumber.optional().or(z.literal('')),
+    /** A fertilizer shop's dealer licences (usage 'agri'), printed on every bill; '' clears one. */
+    licences: z
+      .object({ fertilizer: licenceNumber, pesticide: licenceNumber, seed: licenceNumber })
+      .strict()
+      .optional(),
     contact: z
       .object({
         email: emptyable(email),

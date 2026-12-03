@@ -5,8 +5,12 @@ import {
 } from './primitives.js';
 import { BUSINESS_CATEGORIES } from '@storeflick/shared';
 
-/** 'store': the online store and everything (plan after the trial). 'books': bills, khata and expenses only, free. */
-export const BUSINESS_USAGES = ['store', 'books'];
+/**
+ * 'store': the online store and everything (plan after the trial). 'books': bills, khata and expenses only, free.
+ * 'agri': a fertilizer, seed and pesticide shop's GST billing (batch and expiry stock, licences on bills, GST reports,
+ * crop-season credit). No online store, like 'books', but paid like 'store': a free trial, then a plan.
+ */
+export const BUSINESS_USAGES = ['store', 'books', 'agri'];
 
 /**
  * Every object here is `.strict()`: a key the schema does not name is a 400, not a

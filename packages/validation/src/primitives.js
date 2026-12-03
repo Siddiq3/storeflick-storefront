@@ -390,6 +390,10 @@ export const dateOnly = z
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === v;
   }, 'That date does not exist');
 
+/** A GSTIN: 2-digit state code, PAN, entity digit, Z, check character. Upper-cased. */
+export const gstinNumber = z.string().trim().toUpperCase()
+  .regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid 15-character GSTIN, e.g. 36ABCDE1234F1Z5');
+
 /* ───────────── Store identity ───────────── */
 
 /** Reserved so a store slug can never shadow a platform route. */

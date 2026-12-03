@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateOnly, isoDateTime, mobile, money, objectId, optionalProse, pageLimit, shortText } from './primitives.js';
+import { dateOnly, gstinNumber, isoDateTime, mobile, money, objectId, optionalProse, pageLimit, shortText } from './primitives.js';
 
 /**
  * The phone's clock orders copies of a record (the later one is kept), so it is stored in one canonical
@@ -35,7 +35,9 @@ const syncStamp = isoDateTime.transform((v, ctx) => {
  *                  credit taken off what the customer owes.
  *   purchaseReturn goods sent back to a supplier: cash or UPI refunded (money in), or on
  *                  credit taken off what the shop owes the supplier.
- * Bills, purchases and both returns can list items; those from the catalogue move stock.
+ *   openingStock   the stock on the shelf the day the book was started (a fertilizer shop's batches, with their
+ *                  expiry): goods in at their purchase price, no money moves and no party.
+ * Bills, purchases, both returns and opening stock can list items; those from the catalogue move stock.
  *
  * An expense can name a supplier (a party with partyType 'supplier'): that is paying the supplier,
  * money out of the day and off what the shop owes them.
@@ -57,12 +59,14 @@ export const partyEffect = (entry) => {
   return 0;
 };
 
-/** Entry kinds that list goods (and can move stock). */
+/** Entry kinds that list goods bought or sold (and can move stock). */
 export const BOOK_GOODS_KINDS = ['sale', 'purchase', 'salesReturn', 'purchaseReturn'];
+/** Every entry kind that may list items: the goods kinds and opening stock. */
+export const BOOK_ITEM_KINDS = [...BOOK_GOODS_KINDS, 'openingStock'];
 
 /** A customer's ledger link token: 26 random base32 characters (130 bits), made on the phone. */
 export const bookShareToken = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'Invalid link');
-export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'due', 'purchase', 'salesReturn', 'purchaseReturn'];
+export const BOOK_ENTRY_KINDS = ['sale', 'expense', 'collection', 'opening', 'due', 'purchase', 'salesReturn', 'purchaseReturn', 'openingStock'];
 export const BOOK_PAY_MODES = ['cash', 'upi', 'credit'];
 export const BOOK_EXPENSE_CATEGORIES = ['chit', 'dealer', 'rent', 'salary', 'bills', 'other'];
 export const BOOK_SYNC_MAX = 100;
@@ -72,6 +76,18 @@ export const BOOK_ITEMS_MAX = 50;
 export const BOOK_QTY_MAX = 100_000;
 
 const note = optionalProse(200, { multiline: false, label: 'Note' });
+
+/** HSN code of a line: 4, 6 or 8 digits (fertilizers 3101–3105, pesticides 3808, seeds 1209). */
+export const hsnCode = z.string().trim().regex(/^(?:\d{4}|\d{6}|\d{8})$/, 'HSN code is 4, 6 or 8 digits');
+/** A batch's month of manufacture or expiry, as printed on the bag: YYYY-MM. */
+export const monthOnly = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/, 'Use YYYY-MM');
+/** A batch or lot number as printed on the bag or bottle. */
+export const batchNumber = z.string().trim().min(1, 'Enter the batch number').max(20, 'Batch number is too long')
+  .regex(/^[A-Za-z0-9/.-]+$/, 'Use letters, digits, / . or - in the batch number');
+/** Khata interest, % a month (simple): 0.01 to 5, at most two decimals. */
+export const interestRate = z.number({ invalid_type_error: 'Interest must be a number' })
+  .positive('Interest must be more than zero').max(5, 'Interest is at most 5% a month')
+  .refine((r) => Math.abs(r * 100 - Math.round(r * 100)) < 1e-6, 'Use at most 2 decimals');
 
 /** Quantities keep at most three decimals (2.5 m, 0.250 kg) and are compared as thousandths. */
 export const qtyMilli = (qty) => Math.round(Number(qty) * 1000);
@@ -98,9 +114,18 @@ export const bookItemSchema = z
     productId: objectId.optional(),
     // The size/colour picked, for a product sold in variants: its stock is the variant's.
     variantId: objectId.optional(),
+    // A fertilizer shop's line (usage 'agri'): HSN and GST slab per item, since one bill mixes fertilizer (5%),
+    // pesticide (18%) and seed (0%); and the batch it came from, with its months of manufacture and expiry.
+    hsn: hsnCode.optional(),
+    gstRate: z.number().refine((r) => BOOK_GST_RATES.includes(r), 'Choose a GST rate').optional(),
+    batch: batchNumber.optional(),
+    mfg: monthOnly.optional(),
+    expiry: monthOnly.optional(),
   })
   .strict()
-  .refine((i) => !i.variantId || i.productId, { path: ['variantId'], message: 'A variant needs its product' });
+  .refine((i) => !i.variantId || i.productId, { path: ['variantId'], message: 'A variant needs its product' })
+  .refine((i) => i.batch || (!i.mfg && !i.expiry), { path: ['batch'], message: 'Dates belong to a batch: enter the batch number' })
+  .refine((i) => !i.mfg || !i.expiry || i.mfg <= i.expiry, { path: ['expiry'], message: 'Expiry must be after manufacture' });
 
 export const bookEntrySchema = z
   .object({
@@ -125,11 +150,13 @@ export const bookEntrySchema = z
   .strict()
   .superRefine((entry, ctx) => {
     const goods = BOOK_GOODS_KINDS.includes(entry.kind);
-    if (entry.items && !goods) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'Only a bill, purchase or return has items' });
-    if (entry.items && goods && itemsTotal(entry.items) - (entry.discount ?? 0) !== entry.amount) {
+    const listed = BOOK_ITEM_KINDS.includes(entry.kind);
+    if (entry.items && !listed) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'Only a bill, purchase, return or opening stock has items' });
+    if (entry.kind === 'openingStock' && !entry.items) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'Add the items in stock' });
+    if (entry.items && listed && itemsTotal(entry.items) - (entry.discount ?? 0) !== entry.amount) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['amount'], message: 'The amount must match the items total' });
     }
-    if (entry.discount !== undefined && !entry.items) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: 'Only a bill with items has a discount' });
+    if (entry.discount !== undefined && (!entry.items || !goods)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discount'], message: 'Only a bill with items has a discount' });
     // A purchase's bill number is the supplier's own invoice number, kept for GST input credit.
     for (const field of ['billNo', 'gstRate']) {
       if (entry[field] !== undefined && !goods) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Only a bill, purchase or return has this' });
@@ -144,7 +171,7 @@ export const bookEntrySchema = z
     if (!needsParty && entry.partyId && !goods && entry.kind !== 'expense') issue('partyId', 'Only bills, purchases, returns, payments, dues and supplier payments have a party');
     if ((goods || entry.kind === 'collection' || entry.kind === 'expense') && !entry.mode) issue('mode', 'Choose cash, UPI or credit');
     if (!goods && entry.mode === 'credit') issue('mode', 'Only a bill, purchase or return can be on credit');
-    if ((entry.kind === 'opening' || entry.kind === 'due') && entry.mode) issue('mode', 'This entry has no payment mode');
+    if (['opening', 'due', 'openingStock'].includes(entry.kind) && entry.mode) issue('mode', 'This entry has no payment mode');
     if (entry.kind === 'expense' && !entry.category) issue('category', 'Choose what the expense was for');
     if (entry.kind !== 'expense' && entry.category) issue('category', 'Only an expense has a category');
   });
@@ -159,6 +186,10 @@ export const bookPartySchema = z
     partyType: z.enum(BOOK_PARTY_TYPES).optional(),
     // When the dues should be paid; the phone that set it reminds the owner that morning.
     dueDate: dateOnly.optional(),
+    // A farmer's village and a business customer's GSTIN, printed on their bills; interest on what they owe.
+    village: shortText(1, 60, 'Village').optional(),
+    gstin: gstinNumber.optional(),
+    interestRate: interestRate.optional(),
     // Present while the customer's ledger link is on; removing it turns the link off.
     shareToken: bookShareToken.optional(),
     note,

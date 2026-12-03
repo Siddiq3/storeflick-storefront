@@ -31,6 +31,8 @@ const customerId = z
   .regex(/^[A-Za-z0-9_-]{26}$/, 'Invalid identifier');
 
 export const PARAM_SCHEMAS = Object.freeze({
+  purchaseId: objectId,
+  purchaseLine: z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/, 'Invalid purchase line'),
   businessId: objectId,
   productId: objectId,
   variantId: objectId,
